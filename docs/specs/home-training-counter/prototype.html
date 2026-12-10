@@ -1,0 +1,626 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>홈 트레이닝 카운터 — Prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: copied from app/globals.css (shadcn base-nova, mauve/rose). Inter → system stack ── */
+  :root {
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0.008 326);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0.008 326);
+    --primary: oklch(0.514 0.222 16.935);
+    --primary-foreground: oklch(0.969 0.015 12.422);
+    --secondary: oklch(0.967 0.001 286.375);
+    --secondary-foreground: oklch(0.21 0.006 285.885);
+    --muted: oklch(0.96 0.003 325.6);
+    --muted-foreground: oklch(0.542 0.034 322.5);
+    --accent: oklch(0.96 0.003 325.6);
+    --accent-foreground: oklch(0.212 0.019 322.12);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0.005 325.62);
+    --input: oklch(0.922 0.005 325.62);
+    --ring: oklch(0.711 0.019 323.02);
+    --radius: 0.625rem;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0.008 326);
+    --font: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  }
+  .sh-theme-dark {
+    --background: oklch(0.145 0.008 326);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.212 0.019 322.12);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.212 0.019 322.12);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.455 0.188 13.697);
+    --primary-foreground: oklch(0.969 0.015 12.422);
+    --secondary: oklch(0.274 0.006 286.033);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.263 0.024 320.12);
+    --muted-foreground: oklch(0.711 0.019 323.02);
+    --accent: oklch(0.263 0.024 320.12);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.542 0.034 322.5);
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+
+  /* ── product styles ── */
+  .sh-stage { position: relative }
+  .app { max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; min-height: 100%; }
+  .hdr { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .hdr h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px;
+         border-radius: calc(var(--radius) * 0.8); border: 1px solid transparent; font: 500 14px/1 var(--font); cursor: pointer;
+         background: var(--primary); color: var(--primary-foreground); }
+  .btn:focus-visible { outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent); outline-offset: 1px }
+  .btn-lg { height: 44px; font-size: 15px; }
+  .btn-outline { background: var(--background); color: var(--foreground); border-color: var(--border); }
+  .btn-ghost { background: transparent; color: var(--foreground); }
+  .btn-icon { width: 36px; padding: 0; }
+  .btn svg { width: 16px; height: 16px; }
+  .btn-lg svg { width: 18px; height: 18px; }
+  .field-group { display: flex; flex-direction: column; gap: 18px; }
+  .field { display: flex; flex-direction: column; gap: 8px; }
+  .field-label { font-size: 14px; font-weight: 500; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .field-label small { font-weight: 400; color: var(--muted-foreground); font-size: 12px; }
+  .field-desc { font-size: 12px; color: var(--muted-foreground); margin: 0; }
+  .tg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--border); border-radius: calc(var(--radius) * 0.8); overflow: hidden; }
+  .tg button { height: 36px; border: 0; border-left: 1px solid var(--border); background: var(--background); color: var(--foreground); font: 500 13px var(--font); cursor: pointer; }
+  .tg button:first-child { border-left: 0; }
+  .tg button[aria-pressed="true"] { background: var(--muted); color: var(--foreground); box-shadow: inset 0 -2px 0 var(--primary); }
+  .select, .input { height: 36px; width: 100%; border: 1px solid var(--input); border-radius: calc(var(--radius) * 0.8); background: transparent;
+                    color: var(--foreground); font: 14px var(--font); padding: 0 10px; }
+  .select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted-foreground) 50%), linear-gradient(135deg, var(--muted-foreground) 50%, transparent 50%);
+            background-position: calc(100% - 16px) 15px, calc(100% - 11px) 15px; background-size: 5px 5px; background-repeat: no-repeat; }
+  .select option { color: #111; }
+  .input:focus, .select:focus { outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent); border-color: var(--ring); }
+  .card { border: 1px solid var(--border); background: var(--card); color: var(--card-foreground); border-radius: calc(var(--radius) * 1.4); padding: 16px; }
+  .actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; position: sticky; bottom: 0; padding: 12px 0 4px; background: var(--background); }
+  .sep { height: 1px; background: var(--border); border: 0; margin: 0; }
+
+  /* seven segment board (custom surface) */
+  .board { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cell { border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--card); transition: border-color .2s, background .2s; }
+  .cell .lbl { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted-foreground); display: flex; justify-content: space-between; }
+  .cell .lbl span:last-child { letter-spacing: 0; font-weight: 500; }
+  .cell.active { border-color: var(--primary); background: color-mix(in oklch, var(--primary) 7%, var(--card)); }
+  .cell.active .lbl span:first-child { color: var(--primary); }
+  .seg { display: flex; gap: 6px; align-items: flex-end; height: 56px; }
+  .seg svg { height: 100%; width: auto; }
+  .seg .on { fill: var(--foreground); }
+  .seg .off { fill: color-mix(in oklch, var(--foreground) 7%, transparent); }
+  .cell.active .seg .on { fill: var(--primary); }
+  .seg .unit { font-size: 12px; color: var(--muted-foreground); margin-left: 2px; padding-bottom: 2px; }
+  .phase { font-size: 13px; color: var(--muted-foreground); text-align: center; margin: 0; }
+  .phase b { color: var(--foreground); font-weight: 600; }
+  .word { flex: 1; min-height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  .word .ch { font-size: 112px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; color: var(--foreground); }
+  .word .ch.dim { color: var(--muted-foreground); font-size: 40px; font-weight: 500; }
+  .word .trail { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; max-width: 340px; }
+  .word .trail i { font-style: normal; font-size: 15px; width: 22px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted-foreground); }
+  .word .trail i.cur { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+  .run-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: sticky; bottom: 0; padding: 12px 0 4px; background: var(--background); }
+  .paused-badge { align-self: center; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--secondary); color: var(--secondary-foreground); }
+  .done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 360px; text-align: center; }
+  .done h2 { margin: 0; font-size: 44px; font-weight: 700; letter-spacing: -0.02em; }
+  .done p { margin: 0; color: var(--muted-foreground); font-size: 14px; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: 8px; }
+  .summary div { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 8px; }
+  .summary b { display: block; font-size: 20px; }
+  .summary span { font-size: 12px; color: var(--muted-foreground); }
+
+  /* toast */
+  .toasts { position: sticky; bottom: 76px; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; height: 0; overflow: visible; z-index: 5; }
+  .toast { transform: translateY(-100%); pointer-events: auto; max-width: 360px; width: 100%; border: 1px solid var(--border); background: var(--popover); color: var(--popover-foreground);
+           border-radius: var(--radius); padding: 10px 14px; font-size: 13px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.12); display: flex; gap: 8px; align-items: flex-start; }
+  .toast svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--muted-foreground); }
+
+  /* alert dialog */
+  .overlay { position: absolute; left: 0; right: 0; top: 0; height: 100%; background: rgb(0 0 0 / 0.4); display: grid; place-items: center; z-index: 10; padding: 16px; }
+  .dialog { background: var(--popover); color: var(--popover-foreground); border-radius: calc(var(--radius) * 1.4); padding: 20px; max-width: 340px; width: 100%; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); }
+  .dialog h3 { margin: 0; font-size: 16px; }
+  .dialog p { margin: 0; font-size: 14px; color: var(--muted-foreground); }
+  .dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .btn-destructive { background: color-mix(in oklch, var(--destructive) 12%, transparent); color: var(--destructive); }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+  <!-- 설정 -->
+  <section data-screen="setup" data-title="설정" data-states="글자 수 초과">
+    <div class="app">
+      <div class="hdr">
+        <h1>홈 트레이닝 카운터</h1>
+        <button class="btn btn-ghost btn-icon js-theme" data-component="Button" aria-label="다크 모드 전환"></button>
+      </div>
+
+      <div class="field-group" data-component="FieldGroup">
+        <div class="field" data-component="Field">
+          <div class="field-label">COUNTS in 1 SET <small>1세트 카운트 수</small></div>
+          <div class="tg" data-component="ToggleGroup" data-key="counts" data-opts="20,30,40,60" data-fmt="{v}개"></div>
+        </div>
+        <div class="field" data-component="Field">
+          <div class="field-label">COUNT LENGTH <small>1카운트 길이</small></div>
+          <div class="tg" data-component="ToggleGroup" data-key="len" data-opts="0.5,1.0,1.5,2.0" data-fmt="{v}초"></div>
+        </div>
+        <div class="field" data-component="Field">
+          <div class="field-label">READY TIME <small>첫 세트 전 대기</small></div>
+          <div class="tg" data-component="ToggleGroup" data-key="ready" data-opts="5,10,20,30,60" data-fmt="{v}초"></div>
+        </div>
+        <div class="field" data-component="Field">
+          <div class="field-label">TOTAL SETS <small>전체 세트 수</small></div>
+          <select class="select" id="sets" data-component="Select" aria-label="TOTAL SETS"></select>
+        </div>
+        <div class="field" data-component="Field">
+          <div class="field-label">REST TIME <small>세트 사이 휴식</small></div>
+          <div class="tg" data-component="ToggleGroup" data-key="rest" data-opts="30,60,90,120" data-fmt="{v}초"></div>
+        </div>
+        <hr class="sep" data-component="Separator">
+        <div class="field" data-component="Field">
+          <label class="field-label" for="sug">자기암시 <small id="sugCount">0 / 20자</small></label>
+          <input class="input" id="sug" data-component="Input" placeholder="예: 넌할수있어끝까지가보자" autocomplete="off">
+          <p class="field-desc">한글만 입력할 수 있고, 띄어쓰기는 세지 않습니다. 매 카운트마다 한 글자씩 보여 줍니다.</p>
+        </div>
+      </div>
+
+      <div class="toasts" id="toasts" data-component="Toast"></div>
+      <div class="actions">
+        <button class="btn btn-outline btn-lg" id="clearBtn" data-component="Button">지우기</button>
+        <button class="btn btn-lg" id="startBtn" data-component="Button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+          시작
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 실행 -->
+  <section data-screen="run" data-title="실행" data-states="세트 진행,휴식,일시정지">
+    <div class="app">
+      <div class="hdr">
+        <h1>홈 트레이닝 카운터</h1>
+        <button class="btn btn-ghost btn-icon js-theme" data-component="Button" aria-label="다크 모드 전환"></button>
+      </div>
+      <div class="board" data-component="new:SegmentBoard">
+        <div class="cell" id="c-ready"><div class="lbl"><span>READY</span><span>초</span></div><div class="seg"></div></div>
+        <div class="cell" id="c-set"><div class="lbl"><span>SET</span><span id="setOf">/ 3</span></div><div class="seg"></div></div>
+        <div class="cell" id="c-count"><div class="lbl"><span>COUNT</span><span id="countOf">/ 20</span></div><div class="seg"></div></div>
+        <div class="cell" id="c-rest"><div class="lbl"><span>REST</span><span>초</span></div><div class="seg"></div></div>
+      </div>
+      <p class="phase" id="phase"></p>
+      <span class="paused-badge" id="pausedBadge" data-component="Badge" hidden>일시정지됨</span>
+      <div class="word" data-component="new:SuggestionDisplay">
+        <div class="ch" id="ch"></div>
+        <div class="trail" id="trail"></div>
+      </div>
+      <div class="run-actions">
+        <button class="btn btn-outline btn-lg" id="stopBtn" data-component="Button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+          중단
+        </button>
+        <button class="btn btn-lg" id="pauseBtn" data-component="Button"></button>
+      </div>
+    </div>
+    <div class="overlay" id="stopDlg" hidden data-component="AlertDialog">
+      <div class="dialog" role="alertdialog" aria-labelledby="dlgT">
+        <h3 id="dlgT">운동을 중단할까요?</h3>
+        <p>진행 상황은 저장되지 않고 설정 화면으로 돌아갑니다. 입력한 설정은 그대로 남습니다.</p>
+        <div class="row">
+          <button class="btn btn-outline" id="dlgCancel">계속하기</button>
+          <button class="btn btn-destructive" id="dlgOk">중단</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 완료 -->
+  <section data-screen="done" data-title="완료">
+    <div class="app">
+      <div class="hdr">
+        <h1>홈 트레이닝 카운터</h1>
+        <button class="btn btn-ghost btn-icon js-theme" data-component="Button" aria-label="다크 모드 전환"></button>
+      </div>
+      <div class="done">
+        <h2>수고하셨습니다</h2>
+        <p id="doneDesc"></p>
+        <div class="summary" id="summary"></div>
+      </div>
+      <div class="actions" style="grid-template-columns:1fr">
+        <button class="btn btn-lg" id="againBtn" data-component="Button">설정으로 돌아가기</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  document.body.classList.add('sh-vp-390');
+</script>
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+    window.onScreen && window.onScreen(current.dataset.screen);
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => { applyState(stateSelect.value); window.onPreset && window.onPreset(current.dataset.screen, stateSelect.value); };
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+    window.onTheme && window.onTheme(dark);
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+</script>
+<script>
+  /* ── product behavior (dummy, in-page only) ── */
+  const DEFAULTS = { counts: '20', len: '1.0', ready: '10', sets: 3, rest: '60', sug: '' };
+  const cfg = { ...DEFAULTS };
+  const $ = id => document.getElementById(id);
+
+  const ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>';
+  const ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  window.onTheme = d => document.querySelectorAll('.js-theme').forEach(b => { b.innerHTML = d ? ICON_SUN : ICON_MOON; b.setAttribute('aria-label', d ? '라이트 모드로 전환' : '다크 모드로 전환'); });
+  document.querySelectorAll('.js-theme').forEach(b => b.onclick = () => { dark = !dark; applyTheme(); });
+
+  /* toggle groups */
+  document.querySelectorAll('.tg').forEach(g => {
+    g.dataset.opts.split(',').forEach(v => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.v = v; b.textContent = g.dataset.fmt.replace('{v}', v);
+      b.onclick = () => { cfg[g.dataset.key] = v; syncSetup(); if (g.dataset.key === 'counts') checkSug(true); };
+      g.append(b);
+    });
+  });
+  for (let i = 1; i <= 20; i++) { const o = document.createElement('option'); o.value = i; o.textContent = i + '세트'; $('sets').append(o); }
+  $('sets').onchange = e => cfg.sets = +e.target.value;
+
+  /* suggestion input */
+  const syllables = s => (s.match(/[가-힣]/g) || []);
+  let composing = false, wasOver = false, wasCut = false;
+  $('sug').addEventListener('compositionstart', () => composing = true);
+  $('sug').addEventListener('compositionend', () => { composing = false; filterSug(); });
+  $('sug').addEventListener('input', () => { if (!composing) filterSug(); else updateCount(); });
+  function filterSug() {
+    const el = $('sug');
+    const cleaned = el.value.replace(/[^가-힣ㄱ-ㅎㅏ-ㅣ\s]/g, '');
+    if (cleaned !== el.value) el.value = cleaned;
+    cfg.sug = el.value; checkSug(false);
+  }
+  function updateCount() {
+    const n = syllables($('sug').value).length, max = +cfg.counts;
+    $('sugCount').textContent = `${n} / ${max}자`;
+    $('sugCount').style.color = n > max ? 'var(--destructive)' : '';
+  }
+  let cutTimer;
+  function checkSug(fromCounts) {
+    updateCount();
+    const n = syllables(cfg.sug).length, max = +cfg.counts;
+    const over = n > max;
+    if (over && (!wasOver || fromCounts)) toast(`${max}의 선택 숫자를 넘어간 문구는 표시 되지 않습니다`);
+    wasOver = over;
+    clearTimeout(cutTimer);
+    cutTimer = setTimeout(() => {
+      const used = Math.min(n, max);
+      const cut = used > 0 && max % used !== 0;
+      if (cut && (!wasCut || fromCounts)) toast('자기암시 문구 표시가 중간에 끊길 수 있습니다');
+      wasCut = cut;
+    }, fromCounts ? 0 : 700);
+  }
+  function toast(msg) {
+    const t = document.createElement('div');
+    t.className = 'toast'; t.setAttribute('role', 'status');
+    t.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span></span>';
+    t.querySelector('span').textContent = msg;
+    $('toasts').append(t);
+    setTimeout(() => t.remove(), 3000);
+  }
+
+  function syncSetup() {
+    document.querySelectorAll('.tg').forEach(g => g.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === cfg[g.dataset.key])));
+    $('sets').value = cfg.sets; $('sug').value = cfg.sug; updateCount();
+  }
+  $('clearBtn').onclick = () => { Object.assign(cfg, DEFAULTS); wasOver = wasCut = false; $('toasts').innerHTML = ''; syncSetup(); };
+  $('startBtn').onclick = () => { startRun(); show('run'); };
+  $('againBtn').onclick = () => show('setup');
+
+  /* seven segment */
+  const SEG = { 0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abcfgd' };
+  const P = { a:'4,2 28,2 24,6 8,6', b:'30,4 30,26 26,23 26,8', c:'30,30 30,52 26,48 26,33', d:'4,54 28,54 24,50 8,50', e:'2,30 2,52 6,48 6,33', f:'2,4 2,26 6,23 6,8', g:'5,28 9,25 23,25 27,28 23,31 9,31' };
+  function digit(d) { const on = SEG[d] || ''; return `<svg viewBox="0 0 32 56" aria-hidden="true">${Object.entries(P).map(([k, p]) => `<polygon class="${on.includes(k) ? 'on' : 'off'}" points="${p}"/>`).join('')}</svg>`; }
+  function setSeg(id, n, digits = 2) {
+    const s = String(Math.max(0, n)).padStart(digits, '0');
+    const el = document.querySelector(`#${id} .seg`);
+    el.innerHTML = [...s].map(digit).join('');
+    el.setAttribute('aria-label', String(n));
+  }
+
+  /* run state machine */
+  let run = null, tick = null;
+  function startRun() {
+    const max = +cfg.counts;
+    run = { phase: 'ready', set: 1, left: +cfg.ready * 1000, count: max, idx: 0, paused: false,
+            chars: syllables(cfg.sug).slice(0, max), last: performance.now() };
+    clearInterval(tick); tick = setInterval(step, 50); render();
+  }
+  function step() {
+    if (!run || run.paused || prototypeShell.getScreen() !== 'run') { if (run) run.last = performance.now(); return; }
+    const now = performance.now(); run.left -= now - run.last; run.last = now;
+    while (run.left <= 0) advance();
+    render();
+  }
+  function advance() {
+    const L = +cfg.len * 1000, max = +cfg.counts;
+    if (run.phase === 'ready' || run.phase === 'rest') { run.phase = 'set'; run.count = max; run.idx = 0; run.left += L; return; }
+    if (run.phase === 'set') {
+      if (run.count > 1) { run.count--; run.idx++; run.left += L; return; }
+      if (run.set >= cfg.sets) { finish(); return; }
+      run.phase = 'rest'; run.set++; run.left += +cfg.rest * 1000; return;
+    }
+  }
+  function finish() {
+    clearInterval(tick);
+    const total = cfg.sets * +cfg.counts;
+    $('doneDesc').textContent = `${cfg.sets}세트, 총 ${total}카운트를 마쳤습니다.`;
+    const secs = +cfg.ready + total * +cfg.len + (cfg.sets - 1) * +cfg.rest;
+    $('summary').innerHTML = `<div><b>${cfg.sets}</b><span>세트</span></div><div><b>${total}</b><span>카운트</span></div><div><b>${Math.floor(secs/60)}:${String(Math.round(secs%60)).padStart(2,'0')}</b><span>소요 시간</span></div>`;
+    run = { phase: 'done', left: 1 };
+    show('done');
+  }
+  function render() {
+    if (!run || run.phase === 'done') return;
+    const max = +cfg.counts, sec = Math.ceil(run.left / 1000);
+    setSeg('c-ready', run.phase === 'ready' ? sec : 0);
+    setSeg('c-set', run.set);
+    setSeg('c-count', run.phase === 'set' ? run.count : max);
+    setSeg('c-rest', run.phase === 'rest' ? sec : +cfg.rest, 3);
+    $('setOf').textContent = '/ ' + cfg.sets; $('countOf').textContent = '/ ' + max;
+    ['ready', 'set', 'rest'].forEach(p => {});
+    $('c-ready').classList.toggle('active', run.phase === 'ready');
+    $('c-set').classList.toggle('active', run.phase === 'set');
+    $('c-count').classList.toggle('active', run.phase === 'set');
+    $('c-rest').classList.toggle('active', run.phase === 'rest');
+    const names = { ready: '<b>준비</b> · 곧 1세트를 시작합니다', set: `<b>${run.set}세트</b> 진행 중`, rest: `<b>휴식</b> · 다음은 ${run.set}세트` };
+    $('phase').innerHTML = names[run.phase];
+    $('pausedBadge').hidden = !run.paused;
+    const ch = $('ch'), trail = $('trail'), n = run.chars.length;
+    if (run.phase === 'set' && n) {
+      const i = run.idx % n;
+      ch.className = 'ch'; ch.textContent = run.chars[i];
+      trail.innerHTML = run.chars.map((c, k) => `<i class="${k === i ? 'cur' : ''}">${c}</i>`).join('');
+    } else if (run.phase === 'set') {
+      ch.className = 'ch'; ch.textContent = ''; trail.innerHTML = '';
+    } else {
+      ch.className = 'ch dim'; ch.textContent = run.phase === 'ready' ? '준비하세요' : '숨 고르기';
+      trail.innerHTML = n ? run.chars.map(c => `<i>${c}</i>`).join('') : '';
+    }
+    $('pauseBtn').innerHTML = run.paused
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>재개'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>일시정지';
+  }
+  $('pauseBtn').onclick = () => { run.paused = !run.paused; run.last = performance.now(); prototypeShell.setState(run.paused ? '일시정지' : (run.phase === 'set' ? '세트 진행' : run.phase === 'rest' ? '휴식' : 'Default')); render(); };
+  let pausedBeforeDlg = false;
+  $('stopBtn').onclick = () => { pausedBeforeDlg = run.paused; run.paused = true; const o = $('stopDlg'); const vp = document.body.classList.contains('sh-vp-390'); o.style.top = (vp ? stage.scrollTop : 0) + 'px'; o.style.height = vp ? stage.clientHeight + 'px' : '100%'; o.hidden = false; render(); };
+  $('dlgCancel').onclick = () => { $('stopDlg').hidden = true; run.paused = pausedBeforeDlg; run.last = performance.now(); render(); };
+  $('dlgOk').onclick = () => { $('stopDlg').hidden = true; clearInterval(tick); run = null; show('setup'); };
+
+  /* presets */
+  const SAMPLE = '넌할수있어끝까지가보자';
+  window.onPreset = (screen, state) => {
+    if (screen === 'setup') {
+      if (state === '글자 수 초과') { cfg.counts = '20'; cfg.sug = '오늘도포기하지않고끝까지해내는나는정말멋진사람이다'; wasOver = wasCut = false; syncSetup(); checkSug(true); }
+      else { Object.assign(cfg, DEFAULTS); syncSetup(); }
+    }
+    if (screen === 'run') {
+      if (!cfg.sug) cfg.sug = SAMPLE;
+      startRun();
+      if (state === '세트 진행' || state === '일시정지') Object.assign(run, { phase: 'set', set: 2, count: 13, idx: 7, left: +cfg.len * 1000 });
+      if (state === '휴식') Object.assign(run, { phase: 'rest', set: 2, left: 42000 });
+      if (state === '일시정지') run.paused = true;
+      render();
+    }
+    if (screen === 'done' && !$('doneDesc').textContent) finish();
+  };
+  window.onScreen = s => {
+    stage.scrollTop = 0; scrollTo(0, 0);
+    if (s === 'setup') { syncSetup(); }
+    if (s === 'run' && (!run || run.phase === 'done')) { if (!cfg.sug) cfg.sug = SAMPLE; startRun(); }
+    if (s === 'done' && !$('doneDesc').textContent) { finish(); }
+  };
+
+  applyTheme();
+  syncSetup();
+  show(location.hash.slice(1));
+</script>
